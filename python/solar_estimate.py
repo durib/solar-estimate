@@ -1,11 +1,12 @@
 import os
+import time
 import pandas as pd
 from influxdb_client import InfluxDBClient, Point, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
 from datetime import datetime
 
 # ==== CONFIGURATION ====
-excel_file = "SolarEstimate.xlsx"
+excel_file = os.getenv("EXCEL_FILE", "SolarEstimate.xlsx")
 value_column = "AC System Output (W)"
 day_col = "Day"
 month_col = "Month"
@@ -27,12 +28,23 @@ print(f"🌍 InfluxDB URL: {url}, Org: {org}, Bucket: {bucket}")
 if not token:
     raise RuntimeError("❌ INFLUXDB_TOKEN not set in environment")
 
+# ==== WAIT FOR INFLUXDB TO BE READY ====
+for attempt in range(10):
+    try:
+        client = InfluxDBClient(url=url, token=token, org=org)
+        if client.ping():
+            print("✅ Connected to InfluxDB")
+            break
+    except Exception:
+        print("⏳ Waiting for InfluxDB to be ready...")
+        time.sleep(3)
+else:
+    raise RuntimeError("❌ Cannot connect to InfluxDB after multiple attempts")
+
+write_api = client.write_api(write_options=SYNCHRONOUS)
+
 # ==== LOAD ALL SHEETS FROM ROW 32 ====
 dfs = pd.read_excel(excel_file, sheet_name=None, skiprows=31)
-
-# ==== CONNECT TO INFLUXDB ====
-client = InfluxDBClient(url=url, token=token, org=org)
-write_api = client.write_api(write_options=SYNCHRONOUS)
 
 total_points = 0
 
@@ -40,13 +52,13 @@ total_points = 0
 for sheet_name, df in dfs.items():
     print(f"Processing sheet: {sheet_name}")
 
-    # Convert to numeric, coerce errors to NaN
+    # Ensure numeric values
     df[value_column] = pd.to_numeric(df[value_column], errors="coerce")
     df[day_col] = pd.to_numeric(df[day_col], errors="coerce")
     df[month_col] = pd.to_numeric(df[month_col], errors="coerce")
     df[hour_col] = pd.to_numeric(df[hour_col], errors="coerce")
 
-    # Drop rows with any NaN in important columns
+    # Drop rows with NaN in important columns
     df = df.dropna(subset=[value_column, day_col, month_col, hour_col])
 
     points = []

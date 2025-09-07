@@ -33,7 +33,7 @@ services:
   python:
     build: ./python/
     environment:
-      - ENERGY_START=2024-06-01
+      - ENERGY_START=${ENERGY_START}
       - INFLUXDB_TOKEN=${INFLUXDB_ADMIN_TOKEN}
       - INFLUXDB_ORG=${INFLUXDB_ORG}
       - INFLUXDB_BUCKET=${INFLUXDB_BUCKET}
